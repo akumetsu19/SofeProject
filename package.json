@@ -4,21 +4,31 @@
     "description": "",
     "main": "index.js",
     "scripts": {
-        "dev": "nodemon backend/server.js"
+        "dev": "nodemon backend/server.js",
+        "server": "nodemon backend/server.js",
+        "client": "npm run dev --prefix frontend",
+        "dev:all": "concurrently \"npm run server\" \"npm run client\""
     },
     "type": "module",
     "keywords": [],
     "author": "",
     "license": "ISC",
     "dependencies": {
+        "axios": "^1.13.2",
+        "bcryptjs": "^3.0.3",
+        "cookie-parser": "^1.4.7",
+        "cors": "^2.8.5",
         "dotenv": "^17.2.2",
         "express": "^5.1.0",
+        "jsonwebtoken": "^9.0.2",
         "mongoose": "^8.18.1",
         "mongose": "^0.0.2-security",
+        "nodemailer": "^6.9.16",
         "react-router": "^7.9.3",
         "react-router-dom": "^7.9.3"
     },
     "devDependencies": {
+        "concurrently": "^9.2.1",
         "nodemon": "^3.1.10"
     }
 }

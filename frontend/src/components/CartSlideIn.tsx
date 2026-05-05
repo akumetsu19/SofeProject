@@ -32,10 +32,11 @@ export function CartSlideIn({
 }: CartSlideInProps) {
   const [removingIndex, setRemovingIndex] = useState<number | null>(null);
   const [editingQuantity, setEditingQuantity] = useState<{[key: number]: string}>({});
+  const [expandedDetails, setExpandedDetails] = useState<{ [key: number]: boolean }>({});
   
   const subtotal = items.reduce((sum, item) => sum + (item.price * item.quantity), 0);
-  const shipping = 0; // Free shipping or calculated
-  const total = subtotal + shipping;
+  const shipping: number = 0; // Free shipping or calculated
+  const total: number = subtotal + shipping;
 
   const handleRemove = (index: number) => {
     setRemovingIndex(index);
@@ -140,6 +141,38 @@ export function CartSlideIn({
                           <p className="text-sm text-[#a89178] dark:text-[#8b6f47]">
                             Size: {item.size}
                           </p>
+                        )}
+
+                        {(item.customDesign || item.customNotes) && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() =>
+                              setExpandedDetails((prev) => ({
+                                ...prev,
+                                [index]: !prev[index],
+                              }))
+                            }
+                            className="h-auto px-0 py-1 text-xs text-[#8b6f47] dark:text-[#a89178] hover:bg-transparent"
+                          >
+                            {expandedDetails[index] ? 'Hide details' : 'View details'}
+                          </Button>
+                        )}
+
+                        {expandedDetails[index] && (
+                          <div className="mt-2 space-y-1">
+                            {item.customDesign && (
+                              <p className="text-xs text-[#8b6f47] dark:text-[#a89178]">
+                                Design: {item.customDesign}
+                              </p>
+                            )}
+                            {item.customNotes && (
+                              <p className="text-xs text-[#8b6f47] dark:text-[#a89178]">
+                                Notes: {item.customNotes}
+                              </p>
+                            )}
+                          </div>
                         )}
                       </div>
 

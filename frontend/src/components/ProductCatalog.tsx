@@ -12,11 +12,12 @@ interface ProductCatalogProps {
   onAddToCart: (product: Product) => void;
   onViewDetails: (product: Product) => void;
   onBack: () => void;
+  onRequestCustomQuote?: () => void;
 }
 
 const ITEMS_PER_PAGE = 12;
 
-export function ProductCatalog({ products, selectedCategory, onAddToCart, onViewDetails, onBack }: ProductCatalogProps) {
+export function ProductCatalog({ products, selectedCategory, onAddToCart, onViewDetails, onBack, onRequestCustomQuote }: ProductCatalogProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('name');
   const [selectedTag, setSelectedTag] = useState<string>('all');
@@ -234,6 +235,7 @@ export function ProductCatalog({ products, selectedCategory, onAddToCart, onView
             <Button 
               variant="outline" 
               className="rounded-full border-2 border-border hover-bg-earthy text-primary smooth-transition"
+              onClick={onRequestCustomQuote}
             >
               Request a Custom Quote
             </Button>

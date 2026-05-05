@@ -13,7 +13,12 @@ interface User {
 
 interface AuthContextType {
   user: User | null;
-  login: (email: string, password: string, role: 'customer' | 'admin') => Promise<boolean>;
+  login: (
+    email: string,
+    password: string,
+    role: 'customer' | 'admin'
+  ) => Promise<{ success: boolean; otpRequired?: boolean; message?: string }>;
+  verifyOtp: (email: string, otp: string, role: 'customer' | 'admin') => Promise<{ success: boolean }>;
   register: (userData: {
     name: string;
     email: string;
@@ -21,6 +26,8 @@ interface AuthContextType {
     phone: string;
     address: string;
   }) => Promise<{ success: boolean; error?: string }>;
+  forgotPassword: (email: string) => Promise<{ success: boolean; message?: string }>;
+  resetPassword: (email: string, token: string, newPassword: string) => Promise<{ success: boolean; message?: string }>;
   updateProfile: (updates: Partial<User>) => void;
   logout: () => void;
   isAuthenticated: boolean;
@@ -30,79 +37,78 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-// Mock credentials for demo
-const MOCK_CREDENTIALS = {
-  customer: { email: 'customer@printcraft.com', password: 'customer123' },
-  admin: { email: 'admin@printcraft.com', password: 'admin123' },
-};
-
-// Mock user database (in real app, this would be in a backend)
-const mockUserDB: User[] = [
-  {
-    id: 'customer-1',
-    name: 'Juan Dela Cruz',
-    email: 'customer@printcraft.com',
-    phone: '09123456789',
-    address: 'Pantingan Pilar Bataan',
-    role: 'customer',
-  },
-  {
-    id: 'admin-1',
-    name: 'Admin User',
-    email: 'admin@printcraft.com',
-    phone: '09303893057',
-    address: 'Pantingan Pilar Bataan',
-    role: 'admin',
-  },
-  {
-    id: 'customer-2',
-    name: 'Isaac Gabriel L. Carpio',
-    email: 'gabrielcarpio12343@gmail.com',
-    phone: '09055776992',
-    address: '90A 4th Street Area4 Brgy Pasong Tamo Quezon City',
-    role: 'customer',
-  },
-];
-
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(() => {
-    // Check localStorage for persisted session
     const stored = localStorage.getItem('auth_user');
     return stored ? JSON.parse(stored) : null;
   });
 
-  const [users, setUsers] = useState<User[]>(() => {
-    // Load users from localStorage or use default
-    const stored = localStorage.getItem('user_db');
-    return stored ? JSON.parse(stored) : mockUserDB;
-  });
+  // Vite exposes import.meta.env; cast to any to avoid TS issues in this file
+  const API_BASE = (import.meta as any).env?.VITE_API_BASE_URL || 'http://localhost:5000/api';
 
-  const login = async (email: string, password: string, role: 'customer' | 'admin'): Promise<boolean> => {
-    // Simulate API call delay
-    await new Promise(resolve => setTimeout(resolve, 500));
+  const login = async (
+    email: string,
+    password: string,
+    role: 'customer' | 'admin'
+  ): Promise<{ success: boolean; otpRequired?: boolean; message?: string }> => {
+    try {
+      const res = await fetch(`${API_BASE}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password, role }),
+      });
 
-    // Check credentials
-    const validCredentials = MOCK_CREDENTIALS[role];
-    
-    // Find user in database
-    const foundUser = users.find(u => u.email === email && u.role === role);
-    
-    if (email === validCredentials.email && password === validCredentials.password && foundUser) {
-      setUser(foundUser);
-      localStorage.setItem('auth_user', JSON.stringify(foundUser));
-      return true;
+      const data = await res.json();
+
+      if (!res.ok || !data.success) {
+        return { success: false, message: data.code || data.message };
+      }
+
+      if (data.otpRequired) {
+        return { success: true, otpRequired: true };
+      }
+
+      // Fallback: if backend ever returns user directly
+      if (data.user) {
+        setUser(data.user);
+        localStorage.setItem('auth_user', JSON.stringify(data.user));
+        return { success: true };
+      }
+
+      return { success: false };
+    } catch {
+      return { success: false };
     }
-    
-    // Also check if it's a registered user
-    if (foundUser) {
-      // In a real app, you'd verify the password hash here
-      // For demo purposes, we'll accept any registered user
-      setUser(foundUser);
-      localStorage.setItem('auth_user', JSON.stringify(foundUser));
-      return true;
+  };
+
+  const verifyOtp = async (
+    email: string,
+    otp: string,
+    role: 'customer' | 'admin'
+  ): Promise<{ success: boolean }> => {
+    try {
+      const res = await fetch(`${API_BASE}/auth/verify-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, otp, role }),
+      });
+
+      if (!res.ok) {
+        return { success: false };
+      }
+
+      const data = await res.json();
+
+      if (!data.success || !data.user) {
+        return { success: false };
+      }
+
+      setUser(data.user);
+      localStorage.setItem('auth_user', JSON.stringify(data.user));
+      return { success: true };
+    } catch {
+      return { success: false };
     }
-    
-    return false;
   };
 
   const register = async (userData: {
@@ -112,42 +118,74 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     phone: string;
     address: string;
   }): Promise<{ success: boolean; error?: string }> => {
-    // Simulate API call delay
-    await new Promise(resolve => setTimeout(resolve, 500));
+    try {
+      const res = await fetch(`${API_BASE}/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(userData),
+      });
 
-    // Check if email already exists
-    if (users.some(u => u.email === userData.email)) {
-      return { success: false, error: 'Email already registered' };
+      const data = await res.json();
+
+      if (!res.ok || !data.success) {
+        return { success: false, error: data.message || 'Registration failed' };
+      }
+
+      if (data.user) {
+        setUser(data.user);
+        localStorage.setItem('auth_user', JSON.stringify(data.user));
+      }
+
+      return { success: true };
+    } catch {
+      return { success: false, error: 'Registration failed' };
     }
+  };
 
-    // Validate phone number
-    const phoneRegex = /^(09|\+639)\d{9}$/;
-    if (!phoneRegex.test(userData.phone.replace(/\s/g, ''))) {
-      return { success: false, error: 'Invalid phone number format. Use: 09XXXXXXXXX' };
+  const forgotPassword = async (
+    email: string,
+  ): Promise<{ success: boolean; message?: string }> => {
+    try {
+      const res = await fetch(`${API_BASE}/auth/forgot-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok || !data.success) {
+        return { success: false, message: data.message };
+      }
+
+      return { success: true, message: data.message };
+    } catch {
+      return { success: false, message: 'Failed to send reset email' };
     }
+  };
 
-    // Create new user
-    const newUser: User = {
-      id: `customer-${Date.now()}`,
-      name: userData.name,
-      email: userData.email,
-      phone: userData.phone,
-      address: userData.address,
-      role: 'customer',
-    };
+  const resetPassword = async (
+    email: string,
+    token: string,
+    newPassword: string,
+  ): Promise<{ success: boolean; message?: string }> => {
+    try {
+      const res = await fetch(`${API_BASE}/auth/reset-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, token, newPassword }),
+      });
 
-    // Add to users array
-    const updatedUsers = [...users, newUser];
-    setUsers(updatedUsers);
-    
-    // Save to localStorage
-    localStorage.setItem('user_db', JSON.stringify(updatedUsers));
-    
-    // Auto-login the new user
-    setUser(newUser);
-    localStorage.setItem('auth_user', JSON.stringify(newUser));
+      const data = await res.json();
 
-    return { success: true };
+      if (!res.ok || !data.success) {
+        return { success: false, message: data.message || 'Failed to reset password' };
+      }
+
+      return { success: true };
+    } catch {
+      return { success: false, message: 'Failed to reset password' };
+    }
   };
 
   const updateProfile = (updates: Partial<User>) => {
@@ -156,11 +194,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const updatedUser = { ...user, ...updates };
     setUser(updatedUser);
     localStorage.setItem('auth_user', JSON.stringify(updatedUser));
+    // Persist profile changes to backend
+    const payload = {
+      userId: user.id,
+      name: updatedUser.name,
+      phone: updatedUser.phone,
+      address: updatedUser.address,
+    };
 
-    // Update in users array
-    const updatedUsers = users.map(u => u.id === user.id ? updatedUser : u);
-    setUsers(updatedUsers);
-    localStorage.setItem('user_db', JSON.stringify(updatedUsers));
+    // Fire-and-forget; UI stays responsive even if this fails
+    fetch(`${API_BASE}/users/me`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }).catch(() => {
+      // Optional: you could add error handling/toast here later
+    });
   };
 
   const logout = () => {
@@ -173,7 +222,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         user,
         login,
+        verifyOtp,
         register,
+        forgotPassword,
+        resetPassword,
         updateProfile,
         logout,
         isAuthenticated: user !== null,

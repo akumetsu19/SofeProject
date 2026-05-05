@@ -13,7 +13,8 @@
   --secondary: #bad499;
   --secondary-foreground: #0d4a1f;
   --muted: #f7f9f3;
-  --muted-foreground: #5a8046;
+  /* Darker green for better contrast on light cards and tinted surfaces */
+  --muted-foreground: #3a5a2e;
   --accent: #fff6c8;
   --accent-foreground: #0d4a1f;
   --destructive: #dc2626;
@@ -60,7 +61,8 @@
   --secondary: #bad499;
   --secondary-foreground: #0a0e0a;
   --muted: #1e2d1e;
-  --muted-foreground: #a8c990;
+  /* Brighter than before so labels/body text stay readable on dark cards (#161d16) */
+  --muted-foreground: #c9e4b8;
   --accent: #fff6c8;
   --accent-foreground: #0a0e0a;
   --destructive: #ef4444;

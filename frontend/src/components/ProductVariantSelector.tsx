@@ -34,25 +34,24 @@ export function ProductVariantSelector({
         </span>
       </div>
 
-      <div className={`grid gap-3 ${compact ? 'grid-cols-2' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'}`}>
+      <div className={`grid gap-3 ${compact ? 'grid-cols-2' : 'grid-cols-1 sm:grid-cols-2'}`}>
         {variants.map((variant) => {
           const isSelected = selectedId === variant.id;
-          
+
           return (
             <Card
               key={variant.id}
-              className={`cursor-pointer border-2 transition-all duration-200 hover:shadow-md ${
-                isSelected
-                  ? 'border-primary bg-primary/5 shadow-md'
-                  : 'border-border hover:border-primary/50'
-              }`}
+              className={`cursor-pointer border-2 transition-all duration-200 hover:shadow-md ${isSelected
+                ? 'border-primary bg-primary/5 shadow-md'
+                : 'border-border hover:border-primary/50'
+                }`}
               onClick={() => onSelectVariant(variant.id)}
             >
               <CardContent className="p-4">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-1">
-                      <p className={`font-medium ${isSelected ? 'text-primary' : 'text-foreground'} line-clamp-2`}>
+                      <p className={`font-medium ${isSelected ? 'text-primary' : 'text-foreground'}`}>
                         {variant.label}
                       </p>
                     </div>

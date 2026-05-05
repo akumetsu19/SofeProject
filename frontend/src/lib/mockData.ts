@@ -32,7 +32,7 @@ export const mockProducts: Product[] = [
     category: 'bouquets',
     price: 150,
     description: 'Beautiful handmade crochet flowers that last forever - perfect for gifts and decorations',
-    image: '/images/custom_crochet.jpg',
+    image: '/images/custom_crochet2.jpg',
     materials: [
       'Single Rose - ₱150',
       'Single Tulip - ₱150',

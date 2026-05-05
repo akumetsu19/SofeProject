@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from './ui/card';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -39,50 +39,37 @@ interface User {
 export function UserManagement() {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState<'all' | 'active' | 'blocked'>('all');
+  const API_BASE = (import.meta as any).env?.VITE_API_BASE_URL || 'http://localhost:5000/api';
+  const [users, setUsers] = useState<User[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string>('');
 
-  // Mock user data
-  const [users] = useState<User[]>([
-    {
-      id: '1',
-      name: 'Juan Dela Cruz',
-      email: 'juan@example.com',
-      phone: '09123456789',
-      role: 'customer',
-      status: 'active',
-      totalOrders: 15,
-      joinedDate: new Date('2024-01-15'),
-    },
-    {
-      id: '2',
-      name: 'Maria Santos',
-      email: 'maria@example.com',
-      phone: '09234567890',
-      role: 'customer',
-      status: 'active',
-      totalOrders: 8,
-      joinedDate: new Date('2024-02-20'),
-    },
-    {
-      id: '3',
-      name: 'Pedro Reyes',
-      email: 'pedro@example.com',
-      phone: '09345678901',
-      role: 'customer',
-      status: 'blocked',
-      totalOrders: 3,
-      joinedDate: new Date('2024-03-10'),
-    },
-    {
-      id: '4',
-      name: 'Admin User',
-      email: 'admin@craftyneth.com',
-      phone: '09303893057',
-      role: 'admin',
-      status: 'active',
-      totalOrders: 0,
-      joinedDate: new Date('2023-12-01'),
-    },
-  ]);
+  useEffect(() => {
+    const fetchUsers = async () => {
+      try {
+        setLoading(true);
+        const res = await fetch(`${API_BASE}/users`);
+        if (!res.ok) throw new Error('Failed to fetch users');
+        const data = await res.json();
+        const mapped: User[] = (Array.isArray(data) ? data : []).map((u: any) => ({
+          id: u.id || u._id,
+          name: u.name || u.userName || '',
+          email: u.email || '',
+          phone: u.phone || '',
+          role: u.role === 'admin' ? 'admin' : 'customer',
+          status: 'active',
+          totalOrders: 0,
+          joinedDate: u.createdAt ? new Date(u.createdAt) : new Date(),
+        }));
+        setUsers(mapped);
+      } catch (e: any) {
+        setError(e?.message || 'Error fetching users');
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchUsers();
+  }, [API_BASE]);
 
   const filteredUsers = users.filter(user => {
     const matchesSearch = 
@@ -104,6 +91,12 @@ export function UserManagement() {
 
   return (
     <div className="container mx-auto px-4 py-8">
+      {loading && (
+        <div className="mb-4 text-sm text-muted-foreground">Loading users…</div>
+      )}
+      {error && (
+        <div className="mb-4 text-sm text-destructive">{error}</div>
+      )}
       {/* Header */}
       <div className="mb-8">
         <h1 className="text-3xl font-bold mb-2">User Management</h1>
@@ -187,7 +180,7 @@ export function UserManagement() {
           </div>
         </CardHeader>
         <CardContent className="p-6">
-          <Tabs value={filterStatus} onValueChange={(v) => setFilterStatus(v as any)}>
+          <Tabs value={filterStatus} onValueChange={(v: string) => setFilterStatus(v as any)}>
             <TabsList className="mb-4">
               <TabsTrigger value="all">All</TabsTrigger>
               <TabsTrigger value="active">Active</TabsTrigger>

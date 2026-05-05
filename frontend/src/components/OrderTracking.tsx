@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Order } from '../lib/types';
 import { Card, CardContent } from './ui/card';
 import { Input } from './ui/input';
@@ -10,6 +10,7 @@ import { Separator } from './ui/separator';
 import { motion, AnimatePresence } from 'motion/react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from './ui/tabs';
 import { ImageWithFallback } from './figma/ImageWithFallback';
+import { useAuth } from './AuthProvider';
 
 interface OrderTrackingProps {
   orders: Order[];
@@ -17,15 +18,106 @@ interface OrderTrackingProps {
 }
 
 export function OrderTracking({ orders, onBack }: OrderTrackingProps) {
+  const API_BASE = (import.meta as any).env?.VITE_API_BASE_URL || 'http://localhost:5000/api';
+  const { user } = useAuth();
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
+  const [liveOrders, setLiveOrders] = useState<Order[]>(orders);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const printOrderReceipt = (orderId: string) => {
+    const el = document.getElementById(`order-receipt-${orderId}`);
+    if (!el) {
+      window.print();
+      return;
+    }
+
+    const w = window.open('', '_blank');
+    if (!w) {
+      window.print();
+      return;
+    }
+
+    w.document.open();
+    w.document.write(`<!doctype html><html><head><title>Receipt</title></head><body>${el.outerHTML}</body></html>`);
+    w.document.close();
+    w.focus();
+    w.print();
+    w.close();
+  };
+
+  useEffect(() => {
+    setLiveOrders(orders);
+  }, [orders]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+
+    let cancelled = false;
+
+    const mapBackendStatus = (s: any): any => {
+      const v = String(s || 'pending');
+      if (v === 'processing') return 'in-progress';
+      if (v === 'cancelled') return 'canceled';
+      if (v === 'confirmed') return 'completed';
+      if (v === 'paid') return 'completed';
+      if (v === 'shipped') return 'completed';
+      return v;
+    };
+
+    const fetchUserOrders = async () => {
+      try {
+        setLoading(true);
+        setError('');
+        const res = await fetch(`${API_BASE}/orders/user/${user.id}`);
+        if (!res.ok) throw new Error('Failed to fetch orders');
+        const data = await res.json();
+        const mapped: Order[] = (Array.isArray(data) ? data : []).map((o: any) => ({
+          id: o._id || o.id,
+          customerName: o.email ? String(o.email).split('@')[0] : '',
+          customerEmail: o.email || '',
+          customerPhone: o.phone || '',
+          createdAt: o.createdAt ? new Date(o.createdAt) : new Date(),
+          updatedAt: o.updatedAt ? new Date(o.updatedAt) : new Date(),
+          items: Array.isArray(o.items)
+            ? o.items.map((it: any) => ({
+                productId: it.product?._id || it.product?.id || it.productId || '',
+                productName: it.product?.name || it.productName || 'Product',
+                quantity: Number(it.quantity) || 0,
+                price: Number(it.price) || 0,
+                size: it.variant || it.size || undefined,
+              }))
+            : [],
+          total: Number(o.total) || 0,
+          status: mapBackendStatus(o.status),
+          pickupInStore: Boolean(o.pickupInStore),
+          isCustomOrder: Boolean(o.isCustomOrder) || false,
+        }));
+
+        if (!cancelled) setLiveOrders(mapped);
+      } catch (e: any) {
+        if (!cancelled) setError(e?.message || 'Failed to fetch orders');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    fetchUserOrders();
+    const interval = window.setInterval(fetchUserOrders, 15000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [API_BASE, user?.id]);
 
   // Split orders into active and completed
-  const activeOrders = orders
+  const activeOrders = liveOrders
     .filter(order => order.status === 'pending' || order.status === 'in-progress')
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 
-  const completedOrders = orders
+  const completedOrders = liveOrders
     .filter(order => order.status === 'completed' || order.status === 'canceled')
     .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
 
@@ -78,6 +170,12 @@ export function OrderTracking({ orders, onBack }: OrderTrackingProps) {
 
         {/* Search */}
         <div className="mb-6">
+          {loading && (
+            <div className="mb-2 text-sm text-muted-foreground">Refreshing orders…</div>
+          )}
+          {error && (
+            <div className="mb-2 text-sm text-destructive">{error}</div>
+          )}
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
             <Input
@@ -105,7 +203,7 @@ export function OrderTracking({ orders, onBack }: OrderTrackingProps) {
                       <div className="flex items-center gap-3 mb-2">
                         {getStatusIcon(newestActiveOrder.status)}
                         <span className="text-sm text-muted-foreground">
-                          Order {newestActiveOrder.id}
+                          {newestActiveOrder.items?.[0]?.productName || 'Order'}
                         </span>
                         {newestActiveOrder.isCustomOrder && (
                           <Badge variant="secondary" className="text-xs">
@@ -113,6 +211,7 @@ export function OrderTracking({ orders, onBack }: OrderTrackingProps) {
                           </Badge>
                         )}
                       </div>
+                      <div className="text-xs text-muted-foreground">Order ID: {newestActiveOrder.id}</div>
                       <OrderStatusBadge status={newestActiveOrder.status} />
                     </div>
                     <div className="text-right">
@@ -192,6 +291,18 @@ export function OrderTracking({ orders, onBack }: OrderTrackingProps) {
                       }
                     </p>
                   </div>
+
+                  <div className="mt-4 flex justify-end">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => printOrderReceipt(newestActiveOrder.id)}
+                      className="rounded-full"
+                    >
+                      Print Receipt
+                    </Button>
+                  </div>
                 </div>
               </CardContent>
             </Card>
@@ -207,7 +318,7 @@ export function OrderTracking({ orders, onBack }: OrderTrackingProps) {
               </TabsTrigger>
             )}
             <TabsTrigger value="all" className="flex-1">
-              {newestActiveOrder && !searchQuery ? 'All Orders' : `Orders (${orders.length})`}
+              {newestActiveOrder && !searchQuery ? 'All Orders' : `Orders (${liveOrders.length})`}
             </TabsTrigger>
           </TabsList>
 
@@ -242,8 +353,9 @@ export function OrderTracking({ orders, onBack }: OrderTrackingProps) {
                                   <div>
                                     <div className="flex items-center gap-2 mb-1">
                                       <p className="text-sm text-foreground">
-                                        Order {order.id}
+                                        {order.items?.[0]?.productName || 'Order'}
                                       </p>
+                                      <span className="text-xs text-muted-foreground">{order.id}</span>
                                       {order.isCustomOrder && (
                                         <Badge variant="outline" className="text-xs">
                                           Custom
@@ -295,6 +407,57 @@ export function OrderTracking({ orders, onBack }: OrderTrackingProps) {
 
                                     <Separator />
 
+                                    {/* Receipt */}
+                                    <div className="space-y-3">
+                                      <div className="flex items-center justify-between gap-3">
+                                        <p className="text-sm text-foreground">Receipt</p>
+                                        <Button
+                                          type="button"
+                                          variant="outline"
+                                          size="sm"
+                                          onClick={() => printOrderReceipt(order.id)}
+                                          className="rounded-full"
+                                        >
+                                          Print
+                                        </Button>
+                                      </div>
+                                      <div
+                                        id={`order-receipt-${order.id}`}
+                                        className="rounded-lg border bg-background p-4"
+                                      >
+                                        <div className="flex items-start justify-between gap-4">
+                                          <div>
+                                            <p className="text-xs text-muted-foreground">Order ID</p>
+                                            <p className="text-sm text-foreground">{order.id}</p>
+                                          </div>
+                                          <div className="text-right">
+                                            <p className="text-xs text-muted-foreground">Date</p>
+                                            <p className="text-sm text-foreground">{order.createdAt.toLocaleString()}</p>
+                                          </div>
+                                        </div>
+
+                                        <Separator className="my-3" />
+
+                                        <div className="space-y-2">
+                                          {order.items.map((item, index) => (
+                                            <div key={index} className="flex justify-between text-sm">
+                                              <span className="text-muted-foreground">
+                                                {item.productName} {item.size && `(${item.size})`} × {item.quantity}
+                                              </span>
+                                              <span className="text-foreground">₱{(item.price * item.quantity).toFixed(2)}</span>
+                                            </div>
+                                          ))}
+                                        </div>
+
+                                        <Separator className="my-3" />
+
+                                        <div className="flex justify-between items-center">
+                                          <span className="text-muted-foreground">Total</span>
+                                          <span className="text-foreground">₱{order.total.toFixed(2)}</span>
+                                        </div>
+                                      </div>
+                                    </div>
+
                                     <div className="flex justify-between items-center">
                                       <span className="text-muted-foreground">Total</span>
                                       <span className="text-xl text-foreground">
@@ -316,7 +479,7 @@ export function OrderTracking({ orders, onBack }: OrderTrackingProps) {
           )}
 
           <TabsContent value="all" className="mt-0">
-            {filterOrders(orders).length === 0 ? (
+            {filterOrders(liveOrders).length === 0 ? (
               <Card>
                 <CardContent className="py-16 text-center">
                   <Package className="size-12 mx-auto mb-4 text-muted-foreground" />
@@ -328,7 +491,7 @@ export function OrderTracking({ orders, onBack }: OrderTrackingProps) {
             ) : (
               <div className="space-y-3">
                 <AnimatePresence>
-                  {filterOrders(orders).map((order) => (
+                  {filterOrders(liveOrders).map((order) => (
                     <motion.div
                       key={order.id}
                       initial={{ opacity: 0 }}
@@ -347,8 +510,9 @@ export function OrderTracking({ orders, onBack }: OrderTrackingProps) {
                                 <div>
                                   <div className="flex items-center gap-2 mb-1">
                                     <p className="text-sm text-foreground">
-                                      Order {order.id}
+                                      {order.items?.[0]?.productName || 'Order'}
                                     </p>
+                                    <span className="text-xs text-muted-foreground">{order.id}</span>
                                     {order.isCustomOrder && (
                                       <Badge variant="outline" className="text-xs">
                                         Custom
@@ -399,6 +563,57 @@ export function OrderTracking({ orders, onBack }: OrderTrackingProps) {
                                   </div>
 
                                   <Separator />
+
+                                  {/* Receipt */}
+                                  <div className="space-y-3">
+                                    <div className="flex items-center justify-between gap-3">
+                                      <p className="text-sm text-foreground">Receipt</p>
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => printOrderReceipt(order.id)}
+                                        className="rounded-full"
+                                      >
+                                        Print
+                                      </Button>
+                                    </div>
+                                    <div
+                                      id={`order-receipt-${order.id}`}
+                                      className="rounded-lg border bg-background p-4"
+                                    >
+                                      <div className="flex items-start justify-between gap-4">
+                                        <div>
+                                          <p className="text-xs text-muted-foreground">Order ID</p>
+                                          <p className="text-sm text-foreground">{order.id}</p>
+                                        </div>
+                                        <div className="text-right">
+                                          <p className="text-xs text-muted-foreground">Date</p>
+                                          <p className="text-sm text-foreground">{order.createdAt.toLocaleString()}</p>
+                                        </div>
+                                      </div>
+
+                                      <Separator className="my-3" />
+
+                                      <div className="space-y-2">
+                                        {order.items.map((item, index) => (
+                                          <div key={index} className="flex justify-between text-sm">
+                                            <span className="text-muted-foreground">
+                                              {item.productName} {item.size && `(${item.size})`} × {item.quantity}
+                                            </span>
+                                            <span className="text-foreground">₱{(item.price * item.quantity).toFixed(2)}</span>
+                                          </div>
+                                        ))}
+                                      </div>
+
+                                      <Separator className="my-3" />
+
+                                      <div className="flex justify-between items-center">
+                                        <span className="text-muted-foreground">Total</span>
+                                        <span className="text-foreground">₱{order.total.toFixed(2)}</span>
+                                      </div>
+                                    </div>
+                                  </div>
 
                                   <div className="flex justify-between items-center">
                                     <span className="text-muted-foreground">Total</span>

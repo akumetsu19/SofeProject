@@ -107,16 +107,12 @@ export function ShoppingCart({
 
   return (
     <Sheet open={open} onOpenChange={onClose}>
-      <SheetContent className="w-full sm:max-w-lg p-0 flex flex-col bg-gradient-to-b from-[#fef8f3] to-[#f8ede3] dark:from-[#1a1614] dark:to-[#241e1c] text-[#3d2817] dark:text-[#f8ede3] border-l-2 border-[#e8d5c4] dark:border-[#3d342f]">
+      <SheetContent hideClose={true} className="w-full sm:max-w-lg p-0 flex flex-col bg-gradient-to-b from-[#fef8f3] to-[#f8ede3] dark:from-[#1a1614] dark:to-[#241e1c] text-[#3d2817] dark:text-[#f8ede3] border-l-2 border-[#e8d5c4] dark:border-[#3d342f]">
         <SheetHeader className="px-6 pt-6 pb-4 space-y-2 bg-gradient-to-br from-[#f8ede3] to-white dark:from-[#241e1c] dark:to-[#2d2420] border-b-2 border-[#e8d5c4] dark:border-[#3d342f]">
           <div className="flex items-center justify-between">
             <SheetTitle className="text-[#3d2817] dark:text-[#f8ede3]">
               Shopping Cart ({items.length})
             </SheetTitle>
-            <SheetClose className="rounded-full opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-secondary">
-              <X className="size-5 text-[#8b6f47] dark:text-[#c4a57b]" />
-              <span className="sr-only">Close</span>
-            </SheetClose>
           </div>
           <SheetDescription className="text-[#8b6f47] dark:text-[#a89178]">
             Review your items and proceed to checkout

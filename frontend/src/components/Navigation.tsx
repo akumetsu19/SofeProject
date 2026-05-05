@@ -27,8 +27,21 @@ export function Navigation({ cartItemCount, onCartClick, onProfileClick }: Navig
       <div className="container mx-auto px-4 py-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 group cursor-pointer">
+            {/* Sparkles icon */}
             <Sparkles className="size-8 text-primary animate-float" />
-            <h1 className="text-gradient">PrintCraft Studio</h1>
+
+            {/* PrintCraft Studio logo with theme-adjusted gradient */}
+            <h1
+              className="
+                font-bold text-lg md:text-xl
+                bg-clip-text text-transparent
+                bg-gradient-to-r
+                from-[#3d2817] to-[#8b6f47]        /* darker gradient for light mode */
+                dark:from-[#fef8f3] dark:to-[#f8ede3] /* lighter gradient for dark mode */
+              "
+            >
+              PrintCraft Studio
+            </h1>
           </div>
 
           <div className="flex items-center gap-4">

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Product, ProductCategory } from '../lib/types';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Button } from './ui/button';
@@ -7,7 +7,7 @@ import { Label } from './ui/label';
 import { Textarea } from './ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from './ui/dialog';
-import { Pencil, Trash2, Plus, FolderPlus, Package, FolderOpen } from 'lucide-react';
+import { Pencil, Trash2, Plus, FolderPlus, Package, FolderOpen, Upload } from 'lucide-react';
 import { Badge } from './ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 import { toast } from 'sonner';
@@ -45,6 +45,35 @@ export function ProductManagement({
 
   const [newCategoryValue, setNewCategoryValue] = useState('');
   const [newCategoryLabel, setNewCategoryLabel] = useState('');
+  const imageFileInputRef = useRef<HTMLInputElement>(null);
+
+  const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
+  useEffect(() => {
+    if (isDialogOpen && imageFileInputRef.current) {
+      imageFileInputRef.current.value = '';
+    }
+  }, [isDialogOpen, editingProduct]);
+
+  const handleImageFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error('Please choose an image file');
+      e.target.value = '';
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      toast.error('Image must be 5MB or smaller');
+      e.target.value = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setFormData((prev) => ({ ...prev, image: reader.result as string }));
+    };
+    reader.readAsDataURL(file);
+  };
 
   const handleOpenDialog = (product?: Product) => {
     if (product) {
@@ -66,6 +95,10 @@ export function ProductManagement({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!formData.image?.trim()) {
+      toast.error('Please upload a product photo');
+      return;
+    }
     if (editingProduct) {
       onUpdateProduct(editingProduct.id, formData);
     } else {
@@ -138,7 +171,7 @@ export function ProductManagement({
                   </Button>
                 </div>
               ) : (
-                <div className="space-y-4">
+                <div className="max-h-[70vh] overflow-y-auto pr-2 space-y-4">
                   {products.map(product => {
                     const hasMaterials = product.materials && product.materials.length > 0;
                     const hasSizes = product.sizes && product.sizes.length > 0;
@@ -341,7 +374,7 @@ export function ProductManagement({
           <form onSubmit={handleSubmit}>
             <div className="space-y-4 py-4">
               <div className="space-y-2">
-                <Label>Product Name</Label>
+                <Label className="text-foreground">Product Name</Label>
                 <Input
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
@@ -350,7 +383,7 @@ export function ProductManagement({
               </div>
 
               <div className="space-y-2">
-                <Label>Category</Label>
+                <Label className="text-foreground">Category</Label>
                 <Select
                   value={formData.category}
                   onValueChange={(value: ProductCategory) => setFormData({ ...formData, category: value })}
@@ -369,7 +402,7 @@ export function ProductManagement({
               </div>
 
               <div className="space-y-2">
-                <Label>Price (₱)</Label>
+                <Label className="text-foreground">Price (₱)</Label>
                 <Input
                   type="number"
                   step="0.01"
@@ -381,7 +414,7 @@ export function ProductManagement({
               </div>
 
               <div className="space-y-2">
-                <Label>Description</Label>
+                <Label className="text-foreground">Description</Label>
                 <Textarea
                   value={formData.description}
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
@@ -390,13 +423,48 @@ export function ProductManagement({
               </div>
 
               <div className="space-y-2">
-                <Label>Image URL</Label>
-                <Input
-                  value={formData.image}
-                  onChange={(e) => setFormData({ ...formData, image: e.target.value })}
-                  placeholder="https://..."
-                  required
-                />
+                <Label htmlFor="product-image" className="text-foreground">
+                  Product photo
+                </Label>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                  <Input
+                    id="product-image"
+                    ref={imageFileInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleImageFile}
+                    className="cursor-pointer border-border bg-input-background text-sm file:mr-3 file:cursor-pointer"
+                  />
+                  {formData.image ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="shrink-0"
+                      onClick={() => {
+                        setFormData((prev) => ({ ...prev, image: '' }));
+                        if (imageFileInputRef.current) imageFileInputRef.current.value = '';
+                      }}
+                    >
+                      Remove photo
+                    </Button>
+                  ) : null}
+                </div>
+                {formData.image ? (
+                  <div className="flex items-center gap-3 rounded-lg border border-border bg-muted/30 p-3">
+                    <img
+                      src={formData.image}
+                      alt="Preview"
+                      className="size-20 rounded-md border object-cover"
+                    />
+                    <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <Upload className="size-3.5 shrink-0" />
+                      This image is stored with the product (shown in your catalog).
+                    </p>
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted-foreground">PNG, JPG, or WebP up to 5MB.</p>
+                )}
               </div>
 
               <div className="flex items-center gap-2">
@@ -407,7 +475,7 @@ export function ProductManagement({
                   onChange={(e) => setFormData({ ...formData, inStock: e.target.checked })}
                   className="rounded"
                 />
-                <Label htmlFor="inStock">In Stock</Label>
+                <Label htmlFor="inStock" className="text-foreground">In Stock</Label>
               </div>
             </div>
 

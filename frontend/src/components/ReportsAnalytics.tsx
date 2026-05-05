@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Order } from '../lib/types';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from './ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
@@ -8,11 +8,49 @@ import { Button } from './ui/button';
 import { Badge } from './ui/badge';
 import { Separator } from './ui/separator';
 
-interface ReportsAnalyticsProps {
-  orders: Order[];
-}
-
-export function ReportsAnalytics({ orders }: ReportsAnalyticsProps) {
+export function ReportsAnalytics() {
+  const API_BASE = (import.meta as any).env?.VITE_API_BASE_URL || 'http://localhost:5000/api';
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string>('');
+  useEffect(() => {
+    const fetchOrders = async () => {
+      try {
+        setLoading(true);
+        const res = await fetch(`${API_BASE}/orders`);
+        if (!res.ok) throw new Error('Failed to fetch orders');
+        const data = await res.json();
+        const mapped: Order[] = (Array.isArray(data) ? data : []).map((o: any) => ({
+          id: o._id || o.id,
+          customerName: o.email ? String(o.email).split('@')[0] : '',
+          customerEmail: o.email || '',
+          createdAt: o.createdAt ? new Date(o.createdAt) : new Date(),
+          items: Array.isArray(o.items)
+            ? o.items.map((it: any) => ({
+                productName: it.product?.name || 'Product',
+                size: it.variant || undefined,
+                quantity: Number(it.quantity) || 0,
+                price: Number(it.price) || 0,
+              }))
+            : [],
+          total: Number(o.total) || 0,
+          status: ((): any => {
+            const s = String(o.status || 'pending');
+            if (s === 'processing') return 'in-progress';
+            if (s === 'cancelled') return 'canceled';
+            return s;
+          })(),
+          isCustomOrder: Boolean(o.isCustomOrder) || false,
+        }));
+        setOrders(mapped);
+      } catch (e: any) {
+        setError(e?.message || 'Error fetching orders');
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchOrders();
+  }, [API_BASE]);
   const [dateRange, setDateRange] = useState<'7days' | '30days' | 'all'>('7days');
 
   // Calculate daily sales based on date range
@@ -137,7 +175,7 @@ export function ReportsAnalytics({ orders }: ReportsAnalyticsProps) {
     { name: 'Completed', value: completedOrders, color: '#4C763B' },
     { name: 'In Progress', value: inProgressOrders, color: '#B0CE88' },
     { name: 'Pending', value: pendingOrders, color: '#FFFD8B' },
-    { name: 'Canceled', value: canceledOrders, color: '#043915' },
+    { name: 'Canceled', value: canceledOrders, color: '#dc2626' },
   ].filter(item => item.value > 0);
 
   // Print function
@@ -239,7 +277,7 @@ export function ReportsAnalytics({ orders }: ReportsAnalyticsProps) {
               <div className="p-2.5 rounded-xl bg-gradient-to-br from-[#B0CE88] to-[#4C763B]">
                 <TrendingUp className="size-5 text-white" />
               </div>
-              <Badge variant="secondary" className="bg-[#B0CE88]/20 border-[#B0CE88]">
+              <Badge variant="secondary" className="border-[#B0CE88] bg-[#B0CE88]/20 text-[#1a2e14] dark:text-[#dff6d0]">
                 ₱{avgOrderValue.toFixed(0)}
               </Badge>
             </div>
@@ -285,7 +323,7 @@ export function ReportsAnalytics({ orders }: ReportsAnalyticsProps) {
               <div className="p-2.5 rounded-xl bg-gradient-to-br from-[#4C763B] to-[#B0CE88]">
                 <Users className="size-5 text-white" />
               </div>
-              <Badge variant="secondary" className="bg-[#4C763B]/20 border-[#4C763B]">
+              <Badge variant="secondary" className="border-[#4C763B] bg-[#4C763B]/20 text-[#1a2e14] dark:text-[#dff6d0]">
                 Active
               </Badge>
             </div>
@@ -464,11 +502,11 @@ export function ReportsAnalytics({ orders }: ReportsAnalyticsProps) {
                           <stop offset="95%" stopColor="#FFFD8B" stopOpacity={0.1}/>
                         </linearGradient>
                       </defs>
-                      <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.3} />
+                      <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" opacity={0.3} />
                       <XAxis 
                         dataKey="date" 
-                        stroke="hsl(var(--muted-foreground))" 
-                        tick={{ fontSize: 12 }}
+                        stroke="var(--muted-foreground)" 
+                        tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
                         angle={-45}
                         textAnchor="end"
                         height={80}
@@ -476,18 +514,18 @@ export function ReportsAnalytics({ orders }: ReportsAnalyticsProps) {
                       <YAxis 
                         yAxisId="left"
                         stroke="#4C763B" 
-                        tick={{ fontSize: 12 }}
+                        tick={{ fontSize: 12, fill: "#4C763B" }}
                         tickFormatter={(value) => `₱${value}`}
                       />
                       <YAxis 
                         yAxisId="right"
                         orientation="right"
                         stroke="#FFFD8B" 
-                        tick={{ fontSize: 12 }}
+                        tick={{ fontSize: 12, fill: "#e8f4a8" }}
                       />
                       <Tooltip 
                         contentStyle={{ 
-                          backgroundColor: 'hsl(var(--card))',
+                          backgroundColor: 'var(--card)',
                           border: '2px solid #4C763B',
                           borderRadius: '0.75rem',
                           boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'
@@ -575,7 +613,7 @@ export function ReportsAnalytics({ orders }: ReportsAnalyticsProps) {
                         <Tooltip 
                           formatter={(value: number) => `₱${value.toLocaleString()}`}
                           contentStyle={{ 
-                            backgroundColor: 'hsl(var(--card))',
+                            backgroundColor: 'var(--card)',
                             border: '2px solid #B0CE88',
                             borderRadius: '0.75rem',
                             boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'
@@ -699,23 +737,23 @@ export function ReportsAnalytics({ orders }: ReportsAnalyticsProps) {
                             <stop offset="100%" stopColor="#B0CE88" stopOpacity={0.9}/>
                           </linearGradient>
                         </defs>
-                        <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.3} />
-                        <XAxis type="number" stroke="hsl(var(--muted-foreground))" tick={{ fontSize: 12 }} />
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" opacity={0.3} />
+                        <XAxis type="number" stroke="var(--muted-foreground)" tick={{ fontSize: 12, fill: "var(--muted-foreground)" }} />
                         <YAxis 
                           dataKey="name" 
                           type="category" 
                           width={150} 
-                          stroke="hsl(var(--muted-foreground))" 
-                          tick={{ fontSize: 13 }}
+                          stroke="var(--muted-foreground)" 
+                          tick={{ fontSize: 13, fill: "var(--muted-foreground)" }}
                         />
                         <Tooltip 
                           contentStyle={{ 
-                            backgroundColor: 'hsl(var(--card))',
+                            backgroundColor: 'var(--card)',
                             border: '2px solid #4C763B',
                             borderRadius: '0.75rem',
                             boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'
                           }}
-                          cursor={{ fill: 'hsl(var(--muted))', opacity: 0.1 }}
+                          cursor={{ fill: 'var(--muted)', opacity: 0.1 }}
                           formatter={(value: any, name: string) => {
                             if (name === 'Units Sold') return [value, 'Units Sold'];
                             return [value, name];
@@ -726,7 +764,7 @@ export function ReportsAnalytics({ orders }: ReportsAnalyticsProps) {
                           fill="url(#productBarGradient)" 
                           name="Units Sold" 
                           radius={[0, 8, 8, 0]}
-                          label={{ position: 'right', fill: 'hsl(var(--foreground))', fontSize: 12 }}
+                          label={{ position: 'right', fill: 'var(--foreground)', fontSize: 12 }}
                         />
                       </BarChart>
                     </ResponsiveContainer>
@@ -789,7 +827,7 @@ export function ReportsAnalytics({ orders }: ReportsAnalyticsProps) {
                         <Tooltip 
                           formatter={(value: number) => [`${value} orders`, 'Count']}
                           contentStyle={{ 
-                            backgroundColor: 'hsl(var(--card))',
+                            backgroundColor: 'var(--card)',
                             border: '2px solid #4C763B',
                             borderRadius: '0.75rem',
                             boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'
@@ -868,20 +906,20 @@ export function ReportsAnalytics({ orders }: ReportsAnalyticsProps) {
 
                     {/* Canceled */}
                     {canceledOrders > 0 && (
-                      <div className="p-5 rounded-xl border-2 border-red-200 bg-red-50">
-                        <div className="flex items-center justify-between mb-3">
+                      <div className="rounded-xl border-2 border-red-200 bg-red-50 p-5 dark:border-red-900/80 dark:bg-red-950/45">
+                        <div className="mb-3 flex items-center justify-between">
                           <div className="flex items-center gap-3">
-                            <div className="p-2 rounded-lg bg-red-100">
-                              <XCircle className="size-5 text-red-600" />
+                            <div className="rounded-lg bg-red-100 p-2 dark:bg-red-900/60">
+                              <XCircle className="size-5 text-red-600 dark:text-red-400" />
                             </div>
                             <div>
-                              <p className="">Canceled Orders</p>
-                              <p className="text-xs text-muted-foreground mt-0.5">Rejected or canceled</p>
+                              <p className="font-medium text-red-950 dark:text-red-50">Canceled Orders</p>
+                              <p className="mt-0.5 text-xs text-red-900/85 dark:text-red-200/95">Rejected or canceled</p>
                             </div>
                           </div>
                           <div className="text-right">
-                            <p className="text-2xl text-red-600">{canceledOrders}</p>
-                            <p className="text-xs text-muted-foreground">
+                            <p className="text-2xl text-red-600 dark:text-red-400">{canceledOrders}</p>
+                            <p className="text-xs text-red-900/80 dark:text-red-200/90">
                               {orders.length > 0 ? ((canceledOrders / orders.length) * 100).toFixed(1) : 0}%
                             </p>
                           </div>

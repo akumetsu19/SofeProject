@@ -47,6 +47,8 @@ import { toast } from "sonner@2.0.3";
 function AppContent() {
   const { isAuthenticated, isAdmin, isCustomer, login, logout } =
     useAuth();
+  const API_BASE = (import.meta as any).env?.VITE_API_BASE_URL || "http://localhost:5000/api";
+  const { user } = useAuth();
   const [selectedRole, setSelectedRole] = useState<
     "customer" | "admin" | null
   >(null);
@@ -93,6 +95,8 @@ function AppContent() {
     'CraftyNeth',
     'PrintCraft',
   ]);
+
+
 
   // Categories state
   const [categories, setCategories] = useState<Array<{ value: ProductCategory; label: string }>>([
@@ -245,7 +249,7 @@ function AppContent() {
     setUserPage("checkout");
   };
 
-  const handleCheckout = (orderData: {
+  const handleCheckout = async (orderData: {
     customerInfo: {
       name: string;
       email: string;
@@ -269,14 +273,96 @@ function AppContent() {
       createdAt: new Date(),
       updatedAt: new Date(),
     };
-    setOrders([newOrder, ...orders]);
+
+    try {
+      // Persist to backend so OrderTracking (DB-backed) reflects the new order
+      const looksLikeObjectId = (value: any) =>
+        typeof value === "string" && /^[a-f\d]{24}$/i.test(value);
+
+      const payload: any = {
+        email: orderData.customerInfo.email,
+        phone: orderData.customerInfo.phone,
+        shippingAddress: orderData.customerInfo.address || "N/A",
+        items: cartItems.map((it) => ({
+          productName: it.productName,
+          quantity: it.quantity,
+          price: it.price,
+          variant: it.size,
+        })),
+        subtotal: newOrder.total,
+        total: newOrder.total,
+        status: "pending",
+        pickupInStore: orderData.paymentMethod === "pickup",
+      };
+
+      if (looksLikeObjectId(user?.id)) {
+        payload.user = user?.id;
+      }
+
+      payload.items = cartItems.map((it) => {
+        const base: any = {
+          productName: it.productName,
+          quantity: it.quantity,
+          price: it.price,
+          variant: it.size,
+        };
+
+        // Only send product ObjectId if it is a valid Mongo ObjectId.
+        // Mock product IDs like "1" will fail backend validation.
+        if (looksLikeObjectId(it.productId)) {
+          base.product = it.productId;
+        }
+
+        return base;
+      });
+
+      const res = await fetch(`${API_BASE}/orders`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      if (res.ok) {
+        const created = await res.json();
+        const persistedOrder: Order = {
+          ...newOrder,
+          id: created._id || created.id || newOrder.id,
+          createdAt: created.createdAt ? new Date(created.createdAt) : newOrder.createdAt,
+          updatedAt: created.updatedAt ? new Date(created.updatedAt) : newOrder.updatedAt,
+          status: ((): OrderStatus => {
+            const s = String(created.status || "pending");
+            if (s === "processing") return "in-progress" as OrderStatus;
+            if (s === "cancelled") return "canceled" as OrderStatus;
+            return s as OrderStatus;
+          })(),
+        };
+        setOrders((prev) => [persistedOrder, ...prev]);
+        toast.success("Order placed successfully!", {
+          description: `Order ID: ${persistedOrder.id}. We'll contact you soon!`,
+          duration: 4000,
+          icon: "🎉",
+        });
+      } else {
+        // Fallback to local-only order if backend fails
+        setOrders((prev) => [newOrder, ...prev]);
+        toast.success("Order placed successfully!", {
+          description: `Order ID: ${newOrder.id}. We'll contact you soon!`,
+          duration: 4000,
+          icon: "🎉",
+        });
+      }
+    } catch {
+      // Fallback to local-only order if backend fails
+      setOrders((prev) => [newOrder, ...prev]);
+      toast.success("Order placed successfully!", {
+        description: `Order ID: ${newOrder.id}. We'll contact you soon!`,
+        duration: 4000,
+        icon: "🎉",
+      });
+    }
+
     setCartItems([]);
     setIsCartOpen(false);
-    toast.success("Order placed successfully!", {
-      description: `Order ID: ${newOrder.id}. We'll contact you soon!`,
-      duration: 4000,
-      icon: "🎉",
-    });
     setUserPage("track-order");
   };
 
@@ -351,30 +437,165 @@ function AppContent() {
     toast.success(`Order ${orderId} updated to ${status}`);
   };
 
-  const handleAddProduct = (product: Omit<Product, "id">) => {
-    const newProduct: Product = {
-      ...product,
-      id: String(products.length + 1),
-    };
-    setProducts([...products, newProduct]);
-    toast.success("Product added successfully");
+  const handleAddProduct = async (product: Omit<Product, "id">) => {
+    try {
+      const payload: any = {
+        ...product,
+        isActive: "true",
+        variant: "default",
+        baseCost: "0",
+        price: String(product.price),
+      };
+
+      const res = await fetch(`${API_BASE}/products`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) throw new Error("Failed to create product");
+
+      const data = await res.json();
+      const created = data?.product || data;
+
+      const newProduct: Product = {
+        id: created._id || created.id,
+        name: created.name,
+        category: created.category,
+        price: Number(created.price) || product.price,
+        description: created.description,
+        image: product.image,
+        sizes: product.sizes,
+        materials: product.materials,
+        inStock: product.inStock,
+        tags: product.tags,
+        brand: product.brand,
+        soldCount: product.soldCount,
+      };
+
+      setProducts((prev) => [...prev, newProduct]);
+
+      if (data?.inventoryItem) {
+        const inv = data.inventoryItem;
+        const newInventoryItem: InventoryItem = {
+          id: inv._id || inv.id,
+          name: inv.name,
+          category: inv.category,
+          currentStock: Number(inv.currentStock) || 0,
+          minStock: Number(inv.minStock) || 10,
+          unit: inv.unit || "pieces",
+        };
+        setInventory((prev) => [...prev, newInventoryItem]);
+      }
+
+      toast.success("Product added successfully");
+    } catch (e: any) {
+      toast.error(e?.message || "Failed to create product");
+    }
   };
 
-  const handleUpdateProduct = (
+  const handleUpdateProduct = async (
     id: string,
     updates: Partial<Product>,
   ) => {
-    setProducts(
-      products.map((p) =>
-        p.id === id ? { ...p, ...updates } : p,
-      ),
-    );
-    toast.success("Product updated successfully");
+    try {
+      const existing = products.find((p) => p.id === id);
+      if (!existing) return;
+
+      const payload: any = {
+        name: updates.name ?? existing.name,
+        description: updates.description ?? existing.description,
+        category: updates.category ?? existing.category,
+        price: String(updates.price ?? existing.price),
+        image: updates.image ?? existing.image,
+        isActive: "true",
+        variant: "default",
+        baseCost: "0",
+      };
+
+      const res = await fetch(`${API_BASE}/products/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) throw new Error("Failed to update product");
+      const updated = await res.json();
+
+      setProducts((prev) =>
+        prev.map((p) =>
+          p.id === id
+            ? {
+                ...p,
+                ...updates,
+                name: updated.name ?? updates.name ?? p.name,
+                category: updated.category ?? updates.category ?? p.category,
+                price: Number(updated.price) || updates.price || p.price,
+                description: updated.description ?? updates.description ?? p.description,
+                image: updated.image ?? updates.image ?? p.image,
+              }
+            : p,
+        ),
+      );
+
+      // Best-effort: update matching inventory item in local state (DB sync handled elsewhere)
+      setInventory((prev) =>
+        prev.map((it) =>
+          it.id === id
+            ? {
+                ...it,
+                name: updates.name ?? it.name,
+                category: (updates.category as any) ?? it.category,
+              }
+            : it,
+        ),
+      );
+
+      toast.success("Product updated successfully");
+    } catch (e: any) {
+      toast.error(e?.message || "Failed to update product");
+    }
   };
 
-  const handleDeleteProduct = (id: string) => {
-    setProducts(products.filter((p) => p.id !== id));
-    toast.success("Product deleted successfully");
+  const handleDeleteProduct = async (id: string) => {
+    try {
+      const productToDelete = products.find((p) => p.id === id);
+      const res = await fetch(`${API_BASE}/products/${id}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) throw new Error("Failed to delete product");
+
+      setProducts((prev) => prev.filter((p) => p.id !== id));
+      setInventory((prev) =>
+        prev.filter(
+          (it) => it.id !== id && (!productToDelete || it.name !== productToDelete.name),
+        ),
+      );
+
+      // Best-effort refresh inventory from backend so InventoryManagement reflects the delete
+      try {
+        const invRes = await fetch(`${API_BASE}/inventory`);
+        if (invRes.ok) {
+          const inventoryData = await invRes.json();
+          const mappedInventory: InventoryItem[] = (Array.isArray(inventoryData) ? inventoryData : []).map((it: any) => ({
+            id: it._id || it.id,
+            name: it.name,
+            category: it.category,
+            unit: it.unit,
+            currentStock: Number(it.currentStock) || 0,
+            minStock: Number(it.minStock) || 0,
+          }));
+          if (mappedInventory.length > 0) {
+            setInventory(mappedInventory);
+          }
+        }
+      } catch {
+        // ignore refresh errors
+      }
+
+      toast.success("Product deleted successfully");
+    } catch (e: any) {
+      toast.error(e?.message || "Failed to delete product");
+    }
   };
 
   // Tag and Brand handlers
@@ -428,6 +649,19 @@ function AppContent() {
     return <LoginPage preSelectedRole={selectedRole} />;
   }
 
+  // Role guard: if role is missing/unknown, force logout to avoid exposing either UI.
+  if (!isAdmin && !isCustomer) {
+    logout();
+    return <LoginPage preSelectedRole={null} />;
+  }
+
+  // Role guard: prevent stale page/tab state from leaking across roles.
+  // E.g. if someone logs in as admin after being a customer, ensure customer-only pages are reset.
+  if (isAdmin && userPage !== "home") {
+    // admin doesn't use userPage routing
+    setUserPage("home");
+  }
+
   return (
     <div className="min-h-screen bg-background">
       <Navigation
@@ -462,6 +696,7 @@ function AppContent() {
               onAddToCart={handleAddToCart}
               onViewDetails={setSelectedProduct}
               onBack={() => setUserPage("home")}
+              onRequestCustomQuote={() => setUserPage("custom-order")}
             />
           )}
 

@@ -1,24 +1,26 @@
-import express from 'express';
-import dotenv from 'dotenv';
-import { connectDB } from './config/db.js';
-import productRoutes from "./routes/product.route.js";
+import express from "express";
+import cors from "cors";
+import dotenv from "dotenv";
+import apiRoutes from "./routes/api.js";
+import { connectDB } from "./config/db.config.js";
 
 dotenv.config();
 
 const app = express();
+
+app.use(cors());
+app.use(express.json());
+
+// Connect to MongoDB using shared config
+connectDB();
+
+// Mount API routes
+app.use("/api", apiRoutes);
+
 const PORT = process.env.PORT || 5000;
 
-app.use(express.json()); // Middleware to parse JSON bodies
-app.use((req, res, next) => {
-    console.log(`Wow a request just came in! ${req.method} ${req.url}`);
-    next();
-});
-
-app.use("/api/products", productRoutes);
-
-
-
 app.listen(PORT, () => {
-    connectDB();
-    console.log('Server started at http://localhost:' + PORT);
+  console.log(`Server running on port http://localhost:${PORT}`);
 });
+
+export default app;

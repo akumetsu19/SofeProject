@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { InventoryItem } from '../lib/types';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from './ui/card';
 import { Progress } from './ui/progress';
@@ -8,12 +8,11 @@ import { Input } from './ui/input';
 import { AlertTriangle, Plus, Minus, PackageOpen, TrendingDown } from 'lucide-react';
 import { Alert, AlertDescription } from './ui/alert';
 
-interface InventoryManagementProps {
-  inventory: InventoryItem[];
-  onUpdateStock: (id: string, amount: number) => void;
-}
-
-export function InventoryManagement({ inventory, onUpdateStock }: InventoryManagementProps) {
+export function InventoryManagement() {
+  const API_BASE = (import.meta as any).env?.VITE_API_BASE_URL || 'http://localhost:5000/api';
+  const [inventory, setInventory] = useState<InventoryItem[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string>('');
   const [stockAmounts, setStockAmounts] = useState<Record<string, string>>({});
   const lowStockItems = inventory.filter(item => item.currentStock < item.minStock);
 
@@ -24,21 +23,69 @@ export function InventoryManagement({ inventory, onUpdateStock }: InventoryManag
     }
   };
 
-  const handleAdd = (itemId: string) => {
+  const handleAdd = async (itemId: string) => {
     const amount = parseInt(stockAmounts[itemId] || '0');
     if (amount > 0) {
-      onUpdateStock(itemId, amount);
-      setStockAmounts(prev => ({ ...prev, [itemId]: '' }));
+      try {
+        const res = await fetch(`${API_BASE}/inventory/${itemId}/stock`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ delta: amount }),
+        });
+        if (!res.ok) throw new Error('Failed to update stock');
+        const updated = await res.json();
+        setInventory(prev => prev.map(i => i.id === itemId ? { ...i, currentStock: updated.currentStock } : i));
+        setStockAmounts(prev => ({ ...prev, [itemId]: '' }));
+      } catch (e: any) {
+        setError(e?.message || 'Failed to update stock');
+      }
     }
   };
 
-  const handleRemove = (itemId: string, currentStock: number) => {
+  const handleRemove = async (itemId: string, currentStock: number) => {
     const amount = parseInt(stockAmounts[itemId] || '0');
     if (amount > 0 && amount <= currentStock) {
-      onUpdateStock(itemId, -amount);
-      setStockAmounts(prev => ({ ...prev, [itemId]: '' }));
+      try {
+        const res = await fetch(`${API_BASE}/inventory/${itemId}/stock`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ delta: -amount }),
+        });
+        if (!res.ok) throw new Error('Failed to update stock');
+        const updated = await res.json();
+        setInventory(prev => prev.map(i => i.id === itemId ? { ...i, currentStock: updated.currentStock } : i));
+        setStockAmounts(prev => ({ ...prev, [itemId]: '' }));
+      } catch (e: any) {
+        setError(e?.message || 'Failed to update stock');
+      }
     }
   };
+
+  useEffect(() => {
+    const fetchInventory = async () => {
+      try {
+        setLoading(true);
+        const res = await fetch(`${API_BASE}/inventory`);
+        if (!res.ok) throw new Error('Failed to fetch inventory');
+        const data = await res.json();
+        // Map backend shape to InventoryItem ({ id, name, category, unit, currentStock, minStock })
+        const mapped: InventoryItem[] = (Array.isArray(data) ? data : []).map((it: any) => ({
+          id: it._id || it.id,
+          name: it.name,
+          category: it.category,
+          unit: it.unit,
+          currentStock: Number(it.currentStock) || 0,
+          minStock: Number(it.minStock) || 0,
+        }));
+        setInventory(mapped);
+      } catch (e: any) {
+        setError(e?.message || 'Error fetching inventory');
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchInventory();
+  }, [API_BASE]);
 
   return (
     <div className="container mx-auto px-4 py-8">
@@ -47,6 +94,14 @@ export function InventoryManagement({ inventory, onUpdateStock }: InventoryManag
         <h1 className="text-3xl font-bold mb-2">Inventory Management</h1>
         <p className="text-muted-foreground">Track and manage your product stock levels</p>
       </div>
+
+      {/* Loading / Error */}
+      {loading && (
+        <div className="mb-4 text-sm text-muted-foreground">Loading inventory…</div>
+      )}
+      {error && (
+        <div className="mb-4 text-sm text-destructive">{error}</div>
+      )}
 
       {/* Low Stock Alert */}
       {lowStockItems.length > 0 && (
