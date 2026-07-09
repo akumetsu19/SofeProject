@@ -211,6 +211,8 @@ function AppContent() {
         price: priceToUse,
         size: sizeToAdd,
         material: materialToAdd,
+        image: confirmProduct.image,
+        description: confirmProduct.description,
       };
       setCartItems([...cartItems, newItem]);
 
@@ -270,6 +272,7 @@ function AppContent() {
       ),
       status: "pending",
       pickupInStore: orderData.paymentMethod === "pickup",
+      paymentMethod: orderData.paymentMethod === "pickup" ? "pickup" : orderData.paymentMethod,
       createdAt: new Date(),
       updatedAt: new Date(),
     };
@@ -293,6 +296,7 @@ function AppContent() {
         total: newOrder.total,
         status: "pending",
         pickupInStore: orderData.paymentMethod === "pickup",
+        paymentMethod: orderData.paymentMethod === "pickup" ? "pickup" : orderData.paymentMethod,
       };
 
       if (looksLikeObjectId(user?.id)) {
@@ -385,6 +389,8 @@ function AppContent() {
         productName: product.name,
         quantity: 1,
         price: product.price,
+        image: product.image,
+        description: product.description,
       };
       setCartItems([...cartItems, newItem]);
       toast.success(`${product.name} added to cart`, {
@@ -393,12 +399,12 @@ function AppContent() {
     }
   };
 
-  const handleCustomOrder = (orderData: any) => {
+  const handleCustomOrder = async (orderData: any) => {
     const newOrder: Order = {
       id: `ORD-${String(orders.length + 1).padStart(3, "0")}`,
-      customerName: "Custom Order",
-      customerEmail: "customer@example.com",
-      customerPhone: "555-0000",
+      customerName: user?.name || "Custom Order",
+      customerEmail: user?.email || "customer@example.com",
+      customerPhone: user?.phone || "555-0000",
       items: [
         {
           productId: "custom",
@@ -411,10 +417,46 @@ function AppContent() {
       total: 0,
       status: "pending",
       pickupInStore: true,
+      paymentMethod: orderData.paymentMethod || "cash",
       createdAt: new Date(),
       updatedAt: new Date(),
       isCustomOrder: true,
     };
+
+    try {
+      const payload: any = {
+        requestDetails: `Custom ${orderData.category} - Size: ${orderData.size || "N/A"} - Qty: ${orderData.quantity}`,
+        aiPrompt: orderData.notes || "",
+        aiResult: "",
+        status: "pending",
+        quantity: Number(orderData.quantity) || 1,
+        pricePerPiece: 0,
+        total: 0,
+        attachments: orderData.attachments || [],
+        paymentMethod: orderData.paymentMethod || "cash",
+        gcashRefNumber: orderData.gcashRefNumber || undefined,
+        gcashRegisteredName: orderData.gcashRegisteredName || undefined,
+        gcashProofImage: orderData.gcashProofImage || undefined,
+      };
+
+      if (user?.id) {
+        payload.userId = user.id;
+      }
+
+      const res = await fetch(`${API_BASE}/custom-orders`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      if (res.ok) {
+        const created = await res.json();
+        newOrder.id = created._id || created.id || newOrder.id;
+      }
+    } catch {
+      // Fallback to local-only order if backend fails
+    }
+
     setOrders([newOrder, ...orders]);
     toast.success("Custom order submitted!", {
       description: `Order ID: ${newOrder.id}. We'll contact you with a quote.`,

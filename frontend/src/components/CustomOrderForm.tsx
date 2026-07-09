@@ -5,7 +5,7 @@ import { Label } from './ui/label';
 import { Textarea } from './ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
-import { ArrowLeft, Upload, X, AlertCircle, Clock } from 'lucide-react';
+import { ArrowLeft, Upload, X, AlertCircle, Clock, Banknote, Smartphone, ImagePlus } from 'lucide-react';
 import { ProductCategory } from '../lib/types';
 import { Alert, AlertDescription } from './ui/alert';
 import { Checkbox } from './ui/checkbox';
@@ -27,6 +27,10 @@ export function CustomOrderForm({ onBack, onSubmit }: CustomOrderFormProps) {
   
   const [uploadedFiles, setUploadedFiles] = useState<File[]>([]);
   const [agreedToTerms, setAgreedToTerms] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<'cash' | 'gcash'>('cash');
+  const [gcashRefNumber, setGcashRefNumber] = useState('');
+  const [gcashRegisteredName, setGcashRegisteredName] = useState('');
+  const [gcashProofImage, setGcashProofImage] = useState<File | null>(null);
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
@@ -88,6 +92,11 @@ export function CustomOrderForm({ onBack, onSubmit }: CustomOrderFormProps) {
       ...formData,
       files: uploadedFiles,
       estimatedDays: calculateEstimatedDays(),
+      paymentMethod,
+      gcashRefNumber: paymentMethod === 'gcash' ? gcashRefNumber : undefined,
+      gcashRegisteredName: paymentMethod === 'gcash' ? gcashRegisteredName : undefined,
+      gcashProofImage: paymentMethod === 'gcash' && gcashProofImage ? gcashProofImage.name : undefined,
+      attachments: uploadedFiles.map(f => f.name),
     });
   };
 
@@ -284,6 +293,108 @@ export function CustomOrderForm({ onBack, onSubmit }: CustomOrderFormProps) {
                 </ul>
               </AlertDescription>
             </Alert>
+
+            {/* Payment Method */}
+            <div className="space-y-3">
+              <Label className="text-[#3d2817] dark:text-[#f8ede3]">Payment Method *</Label>
+              <div className="grid grid-cols-2 gap-4">
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod('cash')}
+                  className={`flex flex-col items-center gap-2 p-4 rounded-2xl border-2 transition-all ${
+                    paymentMethod === 'cash'
+                      ? 'border-[#8b6f47] dark:border-[#c4a57b] bg-[#f8ede3] dark:bg-[#2d2420]'
+                      : 'border-[#e8d5c4] dark:border-[#3d342f] bg-[#fef8f3] dark:bg-[#1a1614] hover:border-[#c4a57b] dark:hover:border-[#8b6f47]'
+                  }`}
+                >
+                  <Banknote className="size-6 text-[#8b6f47] dark:text-[#c4a57b]" />
+                  <span className="text-sm font-medium text-[#3d2817] dark:text-[#f8ede3]">Cash</span>
+                  <span className="text-xs text-[#8b6f47] dark:text-[#a89178]">Pay on pickup</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod('gcash')}
+                  className={`flex flex-col items-center gap-2 p-4 rounded-2xl border-2 transition-all ${
+                    paymentMethod === 'gcash'
+                      ? 'border-[#8b6f47] dark:border-[#c4a57b] bg-[#f8ede3] dark:bg-[#2d2420]'
+                      : 'border-[#e8d5c4] dark:border-[#3d342f] bg-[#fef8f3] dark:bg-[#1a1614] hover:border-[#c4a57b] dark:hover:border-[#8b6f47]'
+                  }`}
+                >
+                  <Smartphone className="size-6 text-[#8b6f47] dark:text-[#c4a57b]" />
+                  <span className="text-sm font-medium text-[#3d2817] dark:text-[#f8ede3]">GCash</span>
+                  <span className="text-xs text-[#8b6f47] dark:text-[#a89178]">Online payment</span>
+                </button>
+              </div>
+            </div>
+
+            {/* GCash Details */}
+            {paymentMethod === 'gcash' && (
+              <div className="space-y-4 p-4 rounded-2xl bg-[#fef8f3] dark:bg-[#1a1614] border border-[#e8d5c4] dark:border-[#3d342f]">
+                <p className="text-sm text-[#8b6f47] dark:text-[#a89178]">
+                  Please scan the GCash QR code and enter your payment details below.
+                </p>
+                <div className="space-y-3">
+                  <Label htmlFor="gcash-ref" className="text-[#3d2817] dark:text-[#f8ede3]">
+                    Reference Number *
+                  </Label>
+                  <Input
+                    id="gcash-ref"
+                    placeholder="Enter GCash reference number"
+                    value={gcashRefNumber}
+                    onChange={(e) => setGcashRefNumber(e.target.value)}
+                    className="bg-white dark:bg-[#241e1c] border-[#e8d5c4] dark:border-[#3d342f] text-[#3d2817] dark:text-[#f8ede3] rounded-xl"
+                    required={paymentMethod === 'gcash'}
+                  />
+                </div>
+                <div className="space-y-3">
+                  <Label htmlFor="gcash-name" className="text-[#3d2817] dark:text-[#f8ede3]">
+                    Registered Name / Number *
+                  </Label>
+                  <Input
+                    id="gcash-name"
+                    placeholder="Enter GCash registered name or number"
+                    value={gcashRegisteredName}
+                    onChange={(e) => setGcashRegisteredName(e.target.value)}
+                    className="bg-white dark:bg-[#241e1c] border-[#e8d5c4] dark:border-[#3d342f] text-[#3d2817] dark:text-[#f8ede3] rounded-xl"
+                    required={paymentMethod === 'gcash'}
+                  />
+                </div>
+                <div className="space-y-3">
+                  <Label className="text-[#3d2817] dark:text-[#f8ede3]">Proof of Payment *</Label>
+                  <div className="border-2 border-dashed border-[#e8d5c4] dark:border-[#3d342f] rounded-2xl p-6 text-center bg-white dark:bg-[#241e1c] hover:border-[#c4a57b] dark:hover:border-[#8b6f47] transition-colors">
+                    <ImagePlus className="size-8 mx-auto mb-2 text-[#8b6f47] dark:text-[#c4a57b]" />
+                    <p className="text-xs text-[#8b6f47] dark:text-[#a89178] mb-2">
+                      Upload screenshot of GCash payment receipt
+                    </p>
+                    <Input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => {
+                        if (e.target.files && e.target.files[0]) {
+                          setGcashProofImage(e.target.files[0]);
+                        }
+                      }}
+                      className="max-w-xs mx-auto cursor-pointer"
+                      required={paymentMethod === 'gcash' && !gcashProofImage}
+                    />
+                  </div>
+                  {gcashProofImage && (
+                    <div className="flex items-center justify-between p-3 bg-[#e8f4ee] dark:bg-[#1d2d25] rounded-xl border border-[#6b9b7b] dark:border-[#3d4d45]">
+                      <span className="text-[#3d2817] dark:text-[#f8ede3] truncate">{gcashProofImage.name}</span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setGcashProofImage(null)}
+                        className="hover:bg-red-500/10 hover:text-red-500 rounded-full"
+                      >
+                        <X className="size-4" />
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Agreement Checkbox */}
             <div className="flex items-start gap-3 p-4 rounded-xl bg-[#fef8f3] dark:bg-[#1a1614] border border-[#e8d5c4] dark:border-[#3d342f]">

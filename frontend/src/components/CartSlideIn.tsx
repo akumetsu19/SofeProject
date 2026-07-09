@@ -123,7 +123,7 @@ export function CartSlideIn({
                       {/* Product Image */}
                       <div className="w-20 h-20 rounded-xl overflow-hidden bg-[#f8ede3] dark:bg-[#1a1614] flex-shrink-0">
                         <ImageWithFallback
-                          src={`https://images.unsplash.com/photo-1523381210434-271e8be1f52b?w=200&h=200&fit=crop`}
+                          src={item.image || `https://images.unsplash.com/photo-1523381210434-271e8be1f52b?w=200&h=200&fit=crop`}
                           alt={item.productName}
                           className="size-full object-cover"
                         />
@@ -131,17 +131,25 @@ export function CartSlideIn({
 
                       {/* Product Details */}
                       <div className="flex-1 min-w-0">
-                        <h4 className="text-[#3d2817] dark:text-[#f8ede3] mb-1 truncate">
+                        <h4 className="text-[#3d2817] dark:text-[#f8ede3] mb-0.5 truncate">
                           {item.productName}
                         </h4>
-                        <p className="text-[#8b6f47] dark:text-[#c4a57b] mb-2">
-                          ₱{item.price.toFixed(2)}
-                        </p>
-                        {item.size && (
-                          <p className="text-sm text-[#a89178] dark:text-[#8b6f47]">
-                            Size: {item.size}
+                        {item.description && (
+                          <p className="text-xs text-[#a89178] dark:text-[#8b6f47] line-clamp-1 mb-1.5">
+                            {item.description}
                           </p>
                         )}
+                        <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-[#8b6f47] dark:text-[#a89178] mb-1.5">
+                          {item.size && (
+                            <span>Size: {item.size}</span>
+                          )}
+                          {item.material && (
+                            <span>Variant: {item.material}</span>
+                          )}
+                        </div>
+                        <p className="text-xs text-[#a89178] dark:text-[#8b6f47]">
+                          Unit: ₱{item.price.toFixed(2)}
+                        </p>
 
                         {(item.customDesign || item.customNotes) && (
                           <Button
@@ -188,70 +196,75 @@ export function CartSlideIn({
                         </Button>
 
                         {/* Quantity Controls */}
-                        <div className="flex items-center gap-2 bg-[#f8ede3] dark:bg-[#1a1614] rounded-full px-3 py-1.5 border border-[#e8d5c4] dark:border-[#3d342f]">
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            onClick={() => onUpdateQuantity(index, Math.max(1, item.quantity - 1))}
-                            className="size-6 p-0 rounded-full hover:bg-white dark:hover:bg-[#2d2420] text-[#8b6f47] dark:text-[#c4a57b]"
-                          >
-                            <Minus className="size-3" />
-                          </Button>
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            value={editingQuantity[index] !== undefined ? editingQuantity[index] : item.quantity}
-                            onFocus={(e) => {
-                              e.target.select();
-                              setEditingQuantity({...editingQuantity, [index]: item.quantity.toString()});
-                            }}
-                            onChange={(e) => {
-                              const value = e.target.value;
-                              // Allow empty string while typing
-                              if (value === '') {
-                                setEditingQuantity({...editingQuantity, [index]: ''});
-                                return;
-                              }
-                              // Only allow numbers
-                              if (/^\d+$/.test(value)) {
-                                const numValue = parseInt(value);
-                                if (numValue <= 999) {
-                                  setEditingQuantity({...editingQuantity, [index]: value});
+                        <div className="flex flex-col items-end gap-1.5">
+                          <div className="flex items-center gap-2 bg-[#f8ede3] dark:bg-[#1a1614] rounded-full px-3 py-1.5 border border-[#e8d5c4] dark:border-[#3d342f]">
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              onClick={() => onUpdateQuantity(index, Math.max(1, item.quantity - 1))}
+                              className="size-6 p-0 rounded-full hover:bg-white dark:hover:bg-[#2d2420] text-[#8b6f47] dark:text-[#c4a57b]"
+                            >
+                              <Minus className="size-3" />
+                            </Button>
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              value={editingQuantity[index] !== undefined ? editingQuantity[index] : item.quantity}
+                              onFocus={(e) => {
+                                e.target.select();
+                                setEditingQuantity({...editingQuantity, [index]: item.quantity.toString()});
+                              }}
+                              onChange={(e) => {
+                                const value = e.target.value;
+                                // Allow empty string while typing
+                                if (value === '') {
+                                  setEditingQuantity({...editingQuantity, [index]: ''});
+                                  return;
                                 }
-                              }
-                            }}
-                            onBlur={(e) => {
-                              const value = e.target.value;
-                              // Update quantity when done editing
-                              if (value === '' || parseInt(value) < 1) {
-                                onUpdateQuantity(index, 1);
-                              } else {
-                                onUpdateQuantity(index, Math.min(999, parseInt(value)));
-                              }
-                              // Clear editing state
-                              const newEditingQuantity = {...editingQuantity};
-                              delete newEditingQuantity[index];
-                              setEditingQuantity(newEditingQuantity);
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                e.currentTarget.blur();
-                              }
-                              // Prevent negative numbers and scientific notation
-                              if (e.key === '-' || e.key === 'e' || e.key === 'E' || e.key === '+') {
-                                e.preventDefault();
-                              }
-                            }}
-                            className="w-12 text-center text-[#3d2817] dark:text-[#f8ede3] bg-transparent border-0 focus:outline-none focus:ring-0"
-                          />
-                          <Button
-                            size="icon"
-                            variant="ghost"
+                                // Only allow numbers
+                                if (/^\d+$/.test(value)) {
+                                  const numValue = parseInt(value);
+                                  if (numValue <= 999) {
+                                    setEditingQuantity({...editingQuantity, [index]: value});
+                                  }
+                                }
+                              }}
+                              onBlur={(e) => {
+                                const value = e.target.value;
+                                // Update quantity when done editing
+                                if (value === '' || parseInt(value) < 1) {
+                                  onUpdateQuantity(index, 1);
+                                } else {
+                                  onUpdateQuantity(index, Math.min(999, parseInt(value)));
+                                }
+                                // Clear editing state
+                                const newEditingQuantity = {...editingQuantity};
+                                delete newEditingQuantity[index];
+                                setEditingQuantity(newEditingQuantity);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.currentTarget.blur();
+                                }
+                                // Prevent negative numbers and scientific notation
+                                if (e.key === '-' || e.key === 'e' || e.key === 'E' || e.key === '+') {
+                                  e.preventDefault();
+                                }
+                              }}
+                              className="w-12 text-center text-[#3d2817] dark:text-[#f8ede3] bg-transparent border-0 focus:outline-none focus:ring-0"
+                            />
+                            <Button
+                              size="icon"
+                              variant="ghost"
                             onClick={() => onUpdateQuantity(index, item.quantity + 1)}
                             className="size-6 p-0 rounded-full hover:bg-white dark:hover:bg-[#2d2420] text-[#8b6f47] dark:text-[#c4a57b]"
                           >
                             <Plus className="size-3" />
                           </Button>
+                        </div>
+                          <p className="text-sm font-medium text-[#3d2817] dark:text-[#f8ede3]">
+                            ₱{(item.price * item.quantity).toFixed(2)}
+                          </p>
                         </div>
                       </div>
                     </div>

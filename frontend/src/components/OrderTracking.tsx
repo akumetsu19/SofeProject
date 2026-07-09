@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Order } from '../lib/types';
+import { Order, OrderStatus } from '../lib/types';
 import { Card, CardContent } from './ui/card';
 import { Input } from './ui/input';
 import { Button } from './ui/button';
@@ -60,9 +60,8 @@ export function OrderTracking({ orders, onBack }: OrderTrackingProps) {
       const v = String(s || 'pending');
       if (v === 'processing') return 'in-progress';
       if (v === 'cancelled') return 'canceled';
-      if (v === 'confirmed') return 'completed';
-      if (v === 'paid') return 'completed';
-      if (v === 'shipped') return 'completed';
+      if (v === 'in_production') return 'in-progress';
+      if (v === 'delivered') return 'completed';
       return v;
     };
 
@@ -70,6 +69,8 @@ export function OrderTracking({ orders, onBack }: OrderTrackingProps) {
       try {
         setLoading(true);
         setError('');
+
+        // Fetch regular orders
         const res = await fetch(`${API_BASE}/orders/user/${user.id}`);
         if (!res.ok) throw new Error('Failed to fetch orders');
         const data = await res.json();
@@ -95,7 +96,47 @@ export function OrderTracking({ orders, onBack }: OrderTrackingProps) {
           isCustomOrder: Boolean(o.isCustomOrder) || false,
         }));
 
-        if (!cancelled) setLiveOrders(mapped);
+        // Fetch custom orders
+        let customOrders: Order[] = [];
+        try {
+          const customRes = await fetch(`${API_BASE}/custom-orders/user/${user.id}`);
+          if (customRes.ok) {
+            const customData = await customRes.json();
+            customOrders = (Array.isArray(customData) ? customData : []).map((o: any) => {
+              const qty = Number(o.quantity) || 1;
+              const price = Number(o.pricePerPiece) || 0;
+              const total = Number(o.total) || price * qty;
+              return {
+                id: o._id || o.id || `CO-${Date.now()}`,
+                customerName: user?.name || '',
+                customerEmail: user?.email || '',
+                customerPhone: user?.phone || '',
+                createdAt: o.createdAt ? new Date(o.createdAt) : new Date(),
+                updatedAt: o.updatedAt ? new Date(o.updatedAt) : new Date(),
+                items: [
+                  {
+                    productId: 'custom',
+                    productName: o.requestDetails || 'Custom Order',
+                    quantity: qty,
+                    price,
+                    customNotes: o.aiPrompt || undefined,
+                  },
+                ],
+                total,
+                status: mapBackendStatus(o.status) as OrderStatus,
+                pickupInStore: true,
+                isCustomOrder: true,
+                paymentMethod: o.paymentMethod || undefined,
+                pricePerPiece: price,
+                customQuantity: qty,
+              };
+            });
+          }
+        } catch {
+          // Ignore custom orders fetch failure
+        }
+
+        if (!cancelled) setLiveOrders([...mapped, ...customOrders]);
       } catch (e: any) {
         if (!cancelled) setError(e?.message || 'Failed to fetch orders');
       } finally {
@@ -110,16 +151,32 @@ export function OrderTracking({ orders, onBack }: OrderTrackingProps) {
       cancelled = true;
       window.clearInterval(interval);
     };
-  }, [API_BASE, user?.id]);
+  }, [API_BASE, user?.id, user?.name, user?.email, user?.phone]);
 
   // Split orders into active and completed
   const activeOrders = liveOrders
-    .filter(order => order.status === 'pending' || order.status === 'in-progress')
+    .filter(order => order.status === 'pending' || order.status === 'quoted' || order.status === 'confirmed' || order.status === 'in-progress' || order.status === 'ready')
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 
   const completedOrders = liveOrders
     .filter(order => order.status === 'completed' || order.status === 'canceled')
     .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+
+  const onConfirmCustomOrder = async (orderId: string) => {
+    try {
+      const res = await fetch(`${API_BASE}/custom-orders/${orderId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'confirmed' }),
+      });
+      if (!res.ok) throw new Error('Failed to confirm order');
+      setLiveOrders((prev) =>
+        prev.map((o) => (o.id === orderId ? { ...o, status: 'confirmed' as OrderStatus } : o))
+      );
+    } catch (e: any) {
+      setError(e?.message || 'Failed to confirm order');
+    }
+  };
 
   // Get the newest active order for hero display
   const newestActiveOrder = activeOrders[0];
@@ -142,14 +199,53 @@ export function OrderTracking({ orders, onBack }: OrderTrackingProps) {
     switch (status) {
       case 'pending':
         return <Clock className="size-5 text-yellow-500" />;
+      case 'quoted':
+        return <Package className="size-5 text-blue-400" />;
+      case 'confirmed':
+        return <CheckCircle2 className="size-5 text-emerald-500" />;
       case 'in-progress':
         return <Package className="size-5 text-blue-500" />;
+      case 'ready':
+        return <Package className="size-5 text-violet-500" />;
       case 'completed':
         return <CheckCircle2 className="size-5 text-green-500" />;
       case 'canceled':
         return <XCircle className="size-5 text-red-500" />;
       default:
         return null;
+    }
+  };
+
+  const getProgressPercent = (status: string) => {
+    switch (status) {
+      case 'pending': return '15%';
+      case 'quoted': return '30%';
+      case 'confirmed': return '45%';
+      case 'in-progress': return '70%';
+      case 'ready': return '85%';
+      case 'completed': return '100%';
+      default: return '15%';
+    }
+  };
+
+  const getStatusMessage = (order: Order) => {
+    switch (order.status) {
+      case 'pending':
+        return '⏳ Your order is being reviewed. We will update you soon!';
+      case 'quoted':
+        return `💰 Your order has been priced at ₱${(order.pricePerPiece || 0).toFixed(2)} per piece (total ₱${order.total.toFixed(2)}). Please confirm to proceed to payment.`;
+      case 'confirmed':
+        return '🎨 Your order is confirmed and will start production soon!';
+      case 'in-progress':
+        return '🎨 Your order is being crafted! Almost ready for pickup.';
+      case 'ready':
+        return '📦 Your order is ready for pickup/delivery!';
+      case 'completed':
+        return '✅ Your order has been delivered. Thank you!';
+      case 'canceled':
+        return '❌ Your order has been canceled.';
+      default:
+        return '';
     }
   };
 
@@ -227,14 +323,14 @@ export function OrderTracking({ orders, onBack }: OrderTrackingProps) {
                     <div className="flex justify-between mb-2">
                       <span className="text-xs text-muted-foreground">Order Progress</span>
                       <span className="text-xs text-primary">
-                        {newestActiveOrder.status === 'pending' ? '25%' : '75%'}
+                        {getProgressPercent(newestActiveOrder.status)}
                       </span>
                     </div>
                     <div className="h-2 bg-muted rounded-full overflow-hidden">
                       <motion.div
                         initial={{ width: 0 }}
-                        animate={{ 
-                          width: newestActiveOrder.status === 'pending' ? '25%' : '75%' 
+                        animate={{
+                          width: getProgressPercent(newestActiveOrder.status),
                         }}
                         transition={{ duration: 0.8, ease: 'easeOut' }}
                         className="h-full bg-primary"
@@ -245,8 +341,8 @@ export function OrderTracking({ orders, onBack }: OrderTrackingProps) {
                   {/* Order Items */}
                   <div className="space-y-3">
                     {newestActiveOrder.items.map((item, index) => (
-                      <div 
-                        key={index} 
+                      <div
+                        key={index}
                         className="flex items-center gap-3 bg-background/50 p-3 rounded-lg"
                       >
                         <div className="w-12 h-12 bg-muted rounded-lg overflow-hidden flex-shrink-0">
@@ -263,6 +359,9 @@ export function OrderTracking({ orders, onBack }: OrderTrackingProps) {
                           </p>
                           <p className="text-xs text-muted-foreground">
                             Qty: {item.quantity}
+                            {newestActiveOrder.isCustomOrder && newestActiveOrder.pricePerPiece !== undefined && (
+                              <span> · ₱{newestActiveOrder.pricePerPiece.toFixed(2)} / pc</span>
+                            )}
                           </p>
                         </div>
                         <p className="text-sm text-foreground">
@@ -285,14 +384,22 @@ export function OrderTracking({ orders, onBack }: OrderTrackingProps) {
                   {/* Status Message */}
                   <div className="mt-4 p-3 bg-background/70 rounded-lg">
                     <p className="text-sm text-muted-foreground">
-                      {newestActiveOrder.status === 'pending' 
-                        ? '⏳ Your order is being reviewed. We will update you soon!'
-                        : '🎨 Your order is being crafted! Almost ready for pickup.'
-                      }
+                      {getStatusMessage(newestActiveOrder)}
                     </p>
                   </div>
 
-                  <div className="mt-4 flex justify-end">
+                  <div className="mt-4 flex justify-end gap-2">
+                    {newestActiveOrder.isCustomOrder && newestActiveOrder.status === 'quoted' && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="gradient-bg-primary rounded-full"
+                        onClick={() => onConfirmCustomOrder(newestActiveOrder.id)}
+                      >
+                        <CheckCircle2 className="size-4 mr-2" />
+                        Confirm Order
+                      </Button>
+                    )}
                     <Button
                       type="button"
                       variant="outline"

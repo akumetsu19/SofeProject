@@ -186,9 +186,9 @@ export function LoginPage({ preSelectedRole }: LoginPageProps) {
     const phone = formData.get('phone') as string;
     const address = formData.get('address') as string;
 
-    // Validate name does not start with a number
-    if (/^\d/.test(name.trim())) {
-      setError('Name cannot start with a number');
+    // Validate name does not contain any numbers
+    if (/\d/.test(name.trim())) {
+      setError('Name must not contain any numbers');
       setIsLoading(false);
       return;
     }

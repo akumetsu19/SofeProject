@@ -22,12 +22,44 @@ const customOrderSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ["pending", "in_progress", "completed", "cancelled"],
+      enum: ["pending", "quoted", "confirmed", "in_production", "ready", "delivered", "cancelled"],
       default: "pending",
+    },
+    quantity: {
+      type: Number,
+      default: 1,
+      min: 1,
+    },
+    pricePerPiece: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    total: {
+      type: Number,
+      default: 0,
+      min: 0,
     },
     attachments: {
       type: [String],
       default: [],
+    },
+    paymentMethod: {
+      type: String,
+      enum: ["cash", "gcash"],
+      default: "cash",
+    },
+    gcashRefNumber: {
+      type: String,
+      trim: true,
+    },
+    gcashRegisteredName: {
+      type: String,
+      trim: true,
+    },
+    gcashProofImage: {
+      type: String,
+      trim: true,
     },
   },
   { timestamps: true }

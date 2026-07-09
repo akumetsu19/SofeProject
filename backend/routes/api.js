@@ -20,6 +20,8 @@ import {
   getCustomOrders,
   getCustomOrdersByUser,
   getCustomOrderById,
+  setCustomOrderPrice,
+  updateCustomOrderStatus,
 } from "../controller/customOrder.controller.js";
 import {
   subscribeNewsletter,
@@ -71,6 +73,8 @@ router.post("/custom-orders", createCustomOrder);
 router.get("/custom-orders", getCustomOrders);
 router.get("/custom-orders/user/:userId", getCustomOrdersByUser);
 router.get("/custom-orders/:id", getCustomOrderById);
+router.patch("/custom-orders/:id/price", setCustomOrderPrice);
+router.patch("/custom-orders/:id/status", updateCustomOrderStatus);
 
 // Newsletter routes
 router.post("/newsletter/subscribe", subscribeNewsletter);

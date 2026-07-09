@@ -79,6 +79,23 @@ const orderSchema = new mongoose.Schema(
       ],
       default: "pending",
     },
+    paymentMethod: {
+      type: String,
+      enum: ["pickup", "gcash"],
+      default: "pickup",
+    },
+    gcashRefNumber: {
+      type: String,
+      trim: true,
+    },
+    gcashRegisteredName: {
+      type: String,
+      trim: true,
+    },
+    gcashProofImage: {
+      type: String,
+      trim: true,
+    },
     notes: {
       type: String,
       trim: true,

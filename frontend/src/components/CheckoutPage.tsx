@@ -29,7 +29,6 @@ import {
 } from 'lucide-react';
 import { ImageWithFallback } from './figma/ImageWithFallback';
 import { motion, AnimatePresence } from 'motion/react';
-import gcashQRCode from 'figma:asset/8bcab97c572b47e6e1196ad3aa0f1d045b92dcfc.png';
 
 interface CheckoutPageProps {
   items: OrderItem[];

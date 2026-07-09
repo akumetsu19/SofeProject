@@ -1,4 +1,4 @@
-export type OrderStatus = 'pending' | 'in-progress' | 'completed' | 'canceled';
+export type OrderStatus = 'pending' | 'quoted' | 'confirmed' | 'in-progress' | 'ready' | 'completed' | 'canceled';
 
 export type ProductCategory = 'crochet' | 'bouquets' | 'planners' | 'lanyards' | 'business-cards' | 'flyers' | 'tarpaulins' | 'stickers' | 'shirts' | 'mugs';
 
@@ -23,6 +23,9 @@ export interface OrderItem {
   quantity: number;
   price: number;
   size?: string;
+  material?: string;
+  image?: string;
+  description?: string;
   customDesign?: string;
   customNotes?: string;
 }
@@ -39,6 +42,12 @@ export interface Order {
   createdAt: Date;
   updatedAt: Date;
   isCustomOrder?: boolean;
+  paymentMethod?: string;
+  gcashRefNumber?: string;
+  gcashRegisteredName?: string;
+  gcashProofImage?: string;
+  pricePerPiece?: number;
+  customQuantity?: number;
 }
 
 export interface InventoryItem {
